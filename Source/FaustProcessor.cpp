@@ -1728,9 +1728,10 @@ void FaustProcessor::setVelPower(double power)
 void FaustProcessor::applyVelPower()
 {
     // Voices exist only after a poly compile; each compile site calls this again, so a
-    // vel_power set before set_dsp_string still lands. 1.0 leaves the voices' stock
-    // fVelFun untouched (byte-identical to upstream).
-    if (!m_dsp_poly || m_velPower == 1.0)
+    // vel_power set before set_dsp_string still lands. 1.0 writes faust's stock vel/127
+    // function back to every '/gain' voice, so a processor set to another power and then
+    // to 1.0 plays the stock curve again.
+    if (!m_dsp_poly)
     {
         return;
     }
@@ -1768,6 +1769,16 @@ void FaustProcessor::applyVelPower()
             {
                 drivesVel = true;
             }
+        }
+        if (p == 1.0)
+        {
+            // dsp_voice::extractPaths' own '/gain' function; a voice that also declares a
+            // '/vel|/velocity' slider never took a power curve and keeps faust's choice.
+            if (drivesGain && !drivesVel)
+            {
+                voice->fVelFun = [](int velocity) { return double(velocity) / 127.0; };
+            }
+            continue;
         }
         if (drivesGain && drivesVel)
         {
