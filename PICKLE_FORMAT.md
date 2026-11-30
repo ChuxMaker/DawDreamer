@@ -74,6 +74,9 @@ All processor types support pickling:
 - Polyphony settings: `num_voices`, `group_voices`, `dynamic_voices`
 - All parameter values and automation curves
 - MIDI events (both beat-based and second-based)
+- `aifi_ext`: the aifi fork's settings under one key with a `version` of its own:
+  `vel_power`, `expose_poly_params`, `vel_couplings`, `note_expression`, and `note_bends`.
+  A state without the key restores the stock defaults.
 
 #### PluginProcessor
 - Plugin file path

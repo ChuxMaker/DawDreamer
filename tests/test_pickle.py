@@ -596,6 +596,47 @@ def test_faust_midi_preservation():
     assert num_midi_after == num_midi_before, "MIDI events should be preserved"
 
 
+def test_faust_aifi_ext_preservation():
+    """A FaustProcessor's state keeps pickle version 1 and carries vel_power, expose_poly_params,
+    the velocity couplings, the per-note expression, and the bends under `aifi_ext`, and a
+    processor unpickled alone and one a RenderEngine unpickles both hold the same `aifi_ext`."""
+    engine = daw.RenderEngine(SAMPLE_RATE, BUFFER_SIZE)
+    faust = engine.make_faust_processor("faust")
+    faust.num_voices = 4
+    faust.vel_power = 2.0
+    faust.set_dsp_string(
+        """
+        import("stdfaust.lib");
+        freq = hslider("freq", 440, 20, 20000, 0.01);
+        gain = hslider("gain", 0.5, 0, 1, 0.001);
+        gate = button("gate");
+        bend = hslider("bend", 0, -24, 24, 0.001);
+        bright = hslider("bright", 0.5, 0, 1, 0.001);
+        cutoff = hslider("cutoff", 2000, 50, 18000, 1);
+        process = os.sawtooth(freq * ba.semi2ratio(bend)) * gain * gate * (0.3 + bright)
+            : fi.lowpass(2, cutoff) <: _, _;
+        """
+    )
+    faust.compile()
+    faust.set_vel_coupling("cutoff", 400.0, 6000.0, 1.5)
+    faust.set_note_expression("bright", lo=0.1, hi=0.9, curve=1.0, settle=0.4, tau=0.15)
+    faust.set_note_bends([{"pitch": 64, "start": 0.15, "points": [[0.0, -2.0], [0.2, 0.0]]}])
+    engine.load_graph([(faust, [])])
+
+    state = faust.__getstate__()
+    ext = state["aifi_ext"]
+    assert state["pickle_version"] == 1
+    assert not {"vel_power", "note_expr_param", "release_length"} & set(state)
+    assert ext["version"] == 1 and ext["vel_power"] == 2.0 and ext["expose_poly_params"] is False
+    assert ext["vel_couplings"] == [{"parameter": "cutoff", "lo": 400.0, "hi": 6000.0, "curve": 1.5}]
+    assert ext["note_expression"]["parameter"] == "bright"
+    assert ext["note_bends"] == [{"pitch": 64, "start": 0.15, "points": [[0.0, -2.0], [0.2, 0.0]]}]
+
+    assert pickle.loads(pickle.dumps(faust)).__getstate__()["aifi_ext"] == ext
+    restored = pickle.loads(pickle.dumps(engine)).__getstate__()["processors"][0]["state"]
+    assert restored["aifi_ext"] == ext
+
+
 def test_sampler_midi_preservation():
     """Test that MIDI events are preserved through pickling for SamplerProcessor."""
     DURATION = 2.0

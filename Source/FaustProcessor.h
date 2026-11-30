@@ -476,6 +476,84 @@ class FaustProcessor : public ProcessorBase
         }
     }
 
+    // The aifi fork's pickle fields, under the pickle state's one `aifi_ext` key with a version
+    // of their own, so the state keeps upstream's pickle version: vel_power,
+    // expose_poly_params, the velocity couplings, the per-note expression, and the bends.
+    static constexpr int kAifiExtVersion = 1;
+
+    nb::dict getAifiExtState()
+    {
+        nb::dict ext;
+        ext["version"] = kAifiExtVersion;
+        ext["vel_power"] = m_velPower;
+        ext["expose_poly_params"] = m_exposePolyParams;
+        nb::list couplings;
+        for (const auto& c : m_velCouplings)
+        {
+            nb::dict d;
+            d["parameter"] = c.fPath;
+            d["lo"] = c.fLo;
+            d["hi"] = c.fHi;
+            d["curve"] = c.fCurve;
+            couplings.append(d);
+        }
+        ext["vel_couplings"] = couplings;
+        nb::dict expr;
+        expr["parameter"] = m_noteExprEnabled ? m_noteExprParam : std::string();
+        expr["lo"] = m_noteExprLo;
+        expr["hi"] = m_noteExprHi;
+        expr["curve"] = m_noteExprCurve;
+        expr["settle"] = m_noteExprSettle;
+        expr["tau"] = m_noteExprTau;
+        ext["note_expression"] = expr;
+        nb::list bends;
+        for (const auto& nbd : m_noteBends)
+        {
+            nb::dict d;
+            d["pitch"] = nbd.pitch;
+            d["start"] = double(nbd.startSample) / mySampleRate;
+            nb::list points;
+            for (const auto& [t, semis] : nbd.points)
+            {
+                nb::list point;
+                point.append(t);
+                point.append(semis);
+                points.append(point);
+            }
+            d["points"] = points;
+            bends.append(d);
+        }
+        ext["note_bends"] = bends;
+        return ext;
+    }
+
+    // Restores what getAifiExtState saved, ahead of the compile that applies and checks it.
+    void setAifiExtState(nb::dict ext)
+    {
+        const int version = nb::cast<int>(ext["version"]);
+        if (version != kAifiExtVersion)
+        {
+            throw std::runtime_error("FaustProcessor: the pickle's aifi_ext is version " +
+                                     std::to_string(version) + ", and this build reads version " +
+                                     std::to_string(kAifiExtVersion) + ".");
+        }
+        setVelPower(nb::cast<double>(ext["vel_power"]));
+        setExposePolyParams(nb::cast<bool>(ext["expose_poly_params"]));
+        m_velCouplings.clear();
+        for (auto item : nb::cast<nb::list>(ext["vel_couplings"]))
+        {
+            auto d = nb::cast<nb::dict>(item);
+            m_velCouplings.push_back(dsp_voice::VelCoupling{
+                nb::cast<std::string>(d["parameter"]), nb::cast<double>(d["lo"]),
+                nb::cast<double>(d["hi"]), nb::cast<double>(d["curve"])});
+        }
+        auto expr = nb::cast<nb::dict>(ext["note_expression"]);
+        setNoteExpression(nb::cast<std::string>(expr["parameter"]), nb::cast<double>(expr["lo"]),
+                          nb::cast<double>(expr["hi"]), nb::cast<double>(expr["curve"]),
+                          nb::cast<double>(expr["settle"]), nb::cast<double>(expr["tau"]));
+        setNoteBends(nb::cast<nb::list>(ext["note_bends"]));
+    }
+
     nb::dict getPickleState()
     {
         nb::dict state;
@@ -507,16 +585,7 @@ class FaustProcessor : public ProcessorBase
         state["group_voices"] = m_groupVoices;
         state["dynamic_voices"] = m_dynamicVoices;
         state["llvm_opt_level"] = m_llvmOptLevel;
-        state["vel_power"] = m_velPower;
-
-        // Per-note expression (pickle v2)
-        state["note_expr_enabled"] = m_noteExprEnabled;
-        state["note_expr_param"] = m_noteExprParam;
-        state["note_expr_lo"] = m_noteExprLo;
-        state["note_expr_hi"] = m_noteExprHi;
-        state["note_expr_curve"] = m_noteExprCurve;
-        state["note_expr_settle"] = m_noteExprSettle;
-        state["note_expr_tau"] = m_noteExprTau;
+        state["aifi_ext"] = getAifiExtState();
 
         // Soundfiles
         nb::dict soundfiles;
@@ -625,26 +694,9 @@ class FaustProcessor : public ProcessorBase
         m_groupVoices = nb::cast<bool>(state["group_voices"]);
         m_dynamicVoices = nb::cast<bool>(state["dynamic_voices"]);
         m_llvmOptLevel = nb::cast<int>(state["llvm_opt_level"]);
-        if (state.contains("vel_power"))   // absent in older pickles ⇒ stock linear
-            m_velPower = nb::cast<double>(state["vel_power"]);
-
-        // Per-note expression (pickle v2; absent in v1 ⇒ stays disabled)
-        if (state.contains("note_expr_enabled"))
-            m_noteExprEnabled = nb::cast<bool>(state["note_expr_enabled"]);
-        if (state.contains("note_expr_param"))
-            m_noteExprParam = nb::cast<std::string>(state["note_expr_param"]);
-        if (state.contains("note_expr_lo"))
-            m_noteExprLo = nb::cast<double>(state["note_expr_lo"]);
-        if (state.contains("note_expr_hi"))
-            m_noteExprHi = nb::cast<double>(state["note_expr_hi"]);
-        if (state.contains("note_expr_curve"))
-            m_noteExprCurve = nb::cast<double>(state["note_expr_curve"]);
-        if (state.contains("note_expr_settle"))
-            m_noteExprSettle = nb::cast<double>(state["note_expr_settle"]);
-        if (state.contains("note_expr_tau"))
-            m_noteExprTau = nb::cast<double>(state["note_expr_tau"]);
-        m_noteExprDynamic =
-            m_noteExprEnabled && m_noteExprTau > 0.0 && m_noteExprSettle != 1.0;
+        // An upstream pickle carries no aifi_ext and restores the stock defaults.
+        if (state.contains("aifi_ext"))
+            setAifiExtState(nb::cast<nb::dict>(state["aifi_ext"]));
 
         // Restore from compiled LLVM bitcode if available (fast path),
         // otherwise fall back to full recompilation from source (slow path).

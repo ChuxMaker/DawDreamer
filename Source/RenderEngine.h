@@ -413,6 +413,10 @@ class RenderEngine : public AudioPlayHead
                     faust_proc->setGroupVoices(nb::cast<bool>(proc_state["group_voices"]));
                     faust_proc->setDynamicVoices(nb::cast<bool>(proc_state["dynamic_voices"]));
                     faust_proc->setLLVMOpt(nb::cast<int>(proc_state["llvm_opt_level"]));
+                    if (proc_state.contains("aifi_ext"))
+                    {
+                        faust_proc->setAifiExtState(nb::cast<nb::dict>(proc_state["aifi_ext"]));
+                    }
 
                     // Restore soundfiles BEFORE compilation because
                     // setSoundfiles resets m_compileState.
