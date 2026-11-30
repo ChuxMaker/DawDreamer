@@ -893,10 +893,12 @@ class FaustProcessor : public ProcessorBase
 
     TMutex guiUpdateMutex;
 
-    std::string getTarget();
-
     // public libfaust API
   public:
+    // The LLVM machine target every compile, bitcode read, and machine-code write and read
+    // of this processor uses.
+    std::string getTarget();
+
     bool compileSignals(std::vector<SigWrapper>& wrappers);
     bool compileSignals(std::vector<SigWrapper>& wrappers, const std::vector<std::string>& in_argv);
 
@@ -970,6 +972,9 @@ inline void create_bindings_for_faust_processor(nb::module_& m)
                      "Did the most recent DSP code compile?")
         .def_prop_ro("code", &FaustProcessor::code,
                      "Get the most recently compiled Faust DSP code.")
+        .def_prop_ro("target", &FaustProcessor::getTarget,
+                     "The LLVM machine target this processor compiles for, and writes and "
+                     "reads machine code with. Machine code is valid only on its target.")
         .def_prop_rw("num_voices", &FaustProcessor::getNumVoices, &FaustProcessor::setNumVoices,
                      "The number of voices for polyphony. Set to zero to "
                      "disable polyphony. One or more enables polyphony.")

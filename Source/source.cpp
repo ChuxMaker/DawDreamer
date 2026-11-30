@@ -428,6 +428,10 @@ Unlike a VST, the parameters don't need to be between 0 and 1. For example, you 
 
     create_bindings_for_faust_processor(m);
 
+    m.def(
+        "libfaust_version", []() { return std::string(getCLibFaustVersion()); },
+        "The version of the libfaust this build links, as libfaust reports it.");
+
     auto faust = m.def_submodule("faust");
 
     faust.doc() = R"pbdoc(
