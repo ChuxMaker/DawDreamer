@@ -288,6 +288,14 @@ class FaustProcessor : public ProcessorBase
     void setNoteExpression(const std::string& param, double lo, double hi, double curve,
                            double settle, double tau)
     {
+        // A compiled poly processor checks the parameter now; an uncompiled one at its compile.
+        if (!param.empty())
+        {
+            if (auto* poly = voicePoly("setNoteExpression"))
+            {
+                requireVoiceParam(poly, param, "setNoteExpression", kNoteExprNoOp);
+            }
+        }
         m_noteExprParam = param;
         m_noteExprLo = lo;
         m_noteExprHi = hi;
@@ -370,8 +378,7 @@ class FaustProcessor : public ProcessorBase
 
     void setNoteBends(nb::list bends)
     {
-        m_noteBends.clear();
-        m_activeBend.clear();
+        std::vector<NoteBend> parsed;
         for (auto item : bends)
         {
             auto d = nb::cast<nb::dict>(item);
@@ -383,8 +390,18 @@ class FaustProcessor : public ProcessorBase
                 auto pr = nb::cast<nb::list>(pt);
                 nbd.points.emplace_back(nb::cast<double>(pr[0]), nb::cast<double>(pr[1]));
             }
-            m_noteBends.push_back(std::move(nbd));
+            parsed.push_back(std::move(nbd));
         }
+        // A compiled poly processor checks the 'bend' parameter now; an uncompiled one at its compile.
+        if (!parsed.empty())
+        {
+            if (auto* poly = voicePoly("setNoteBends"))
+            {
+                requireVoiceParam(poly, m_bendParam, "setNoteBends", kNoteBendsNoOp);
+            }
+        }
+        m_noteBends = std::move(parsed);
+        m_activeBend.clear();
         m_bendEnabled = !m_noteBends.empty();
         m_bendEverSet = m_bendEverSet || m_bendEnabled;   // aifi: reset() clears voice bend params only on engines that ever bent (a bendless voice has no 'bend' slider — writing it logs errors)
     }
@@ -782,6 +799,26 @@ class FaustProcessor : public ProcessorBase
     std::vector<dsp_voice::VelCoupling> m_velCouplings;
 
     void applyVelCouplings();
+
+    // The mydsp_poly behind m_dsp_poly, unwrapping the dsp_poly_effect the factory path
+    // builds; nullptr before a poly compile. Throws on any other shape, naming `caller`.
+    mydsp_poly* voicePoly(const char* caller);
+
+    // Throws, naming `caller`, `param`, and `consequence`, unless voice 0 of `poly` has a
+    // parameter `param` matches by full path, shortname, or label.
+    void requireVoiceParam(mydsp_poly* poly, const std::string& param, const char* caller,
+                           const char* consequence);
+
+    // At each poly compile: the per-note expression's parameter and, with bends set, the
+    // 'bend' parameter must be voice parameters.
+    void requireNoteTargets();
+
+    static constexpr const char* kNoteExprNoOp =
+        "the per-note expression would silently no-op. Fix the parameter name or call "
+        "clear_note_expression().";
+    static constexpr const char* kNoteBendsNoOp =
+        "the bends would silently no-op. Give the voice a 'bend' slider or call "
+        "clear_note_bends().";
 
     std::string m_autoImport;
     std::string m_code;

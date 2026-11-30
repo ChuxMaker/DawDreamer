@@ -779,6 +779,7 @@ bool FaustProcessor::initFromFactory()
             }
             applyVelPower();
             applyVelCouplings();
+            requireNoteTargets();
         }
         else
         {
@@ -914,6 +915,7 @@ bool FaustProcessor::compileSignals(std::vector<SigWrapper>& wrappers)
         m_dsp_poly = new mydsp_poly(m_dsp, m_nvoices, m_dynamicVoices, m_groupVoices);
         applyVelPower();
         applyVelCouplings();
+        requireNoteTargets();
         theDsp = m_dsp_poly;
     }
 
@@ -1012,6 +1014,7 @@ bool FaustProcessor::compileSignals(std::vector<SigWrapper>& wrappers,
         m_dsp_poly = new mydsp_poly(m_dsp, m_nvoices, m_dynamicVoices, m_groupVoices);
         applyVelPower();
         applyVelCouplings();
+        requireNoteTargets();
         theDsp = m_dsp_poly;
     }
 
@@ -1099,6 +1102,7 @@ bool FaustProcessor::compileBox(BoxWrapper& box)
         m_dsp_poly = new mydsp_poly(m_dsp, m_nvoices, m_dynamicVoices, m_groupVoices);
         applyVelPower();
         applyVelCouplings();
+        requireNoteTargets();
         theDsp = m_dsp_poly;
     }
 
@@ -1187,6 +1191,7 @@ bool FaustProcessor::compileBox(BoxWrapper& box, const std::vector<std::string>&
         m_dsp_poly = new mydsp_poly(m_dsp, m_nvoices, m_dynamicVoices, m_groupVoices);
         applyVelPower();
         applyVelCouplings();
+        requireNoteTargets();
         theDsp = m_dsp_poly;
     }
 
@@ -1852,9 +1857,28 @@ void FaustProcessor::applyVelCouplings()
     // Mirror applyVelPower: voices exist only after a poly compile; every compile
     // site re-applies, so a coupling set before set_dsp_string still lands. An
     // empty list still SYNCS (clears) the voices' coupling tables.
-    if (!m_dsp_poly)
+    auto* poly = voicePoly("applyVelCouplings");
+    if (!poly)
     {
         return;
+    }
+    for (const auto& coupling : m_velCouplings)
+    {
+        requireVoiceParam(poly, coupling.fPath, "applyVelCouplings",
+                          "the coupling would silently no-op. Fix the parameter name or "
+                          "remove the coupling.");
+    }
+    for (auto* voice : poly->fVoiceTable)
+    {
+        voice->fVelCouplings = m_velCouplings;
+    }
+}
+
+mydsp_poly* FaustProcessor::voicePoly(const char* caller)
+{
+    if (!m_dsp_poly)
+    {
+        return nullptr;
     }
     dsp_poly* target = m_dsp_poly;
     if (auto* eff = dynamic_cast<dsp_poly_effect*>(target))
@@ -1864,33 +1888,47 @@ void FaustProcessor::applyVelCouplings()
     auto* poly = dynamic_cast<mydsp_poly*>(target);
     if (!poly)
     {
-        throw std::runtime_error(
-            "FaustProcessor::applyVelCouplings: poly DSP is neither mydsp_poly nor a "
-            "dsp_poly_effect wrapping one - velocity couplings cannot be applied.");
+        throw std::runtime_error(std::string("FaustProcessor::") + caller +
+                                 ": poly DSP is neither mydsp_poly nor a dsp_poly_effect "
+                                 "wrapping one - its voices cannot be reached.");
     }
-    // FAIL LOUD on a coupling no voice parameter matches: MapUI::setParamValue would
-    // otherwise print one stderr line per keyOn and silently no-op the coupling.
-    for (const auto& coupling : m_velCouplings)
+    return poly;
+}
+
+void FaustProcessor::requireVoiceParam(mydsp_poly* poly, const std::string& param,
+                                       const char* caller, const char* consequence)
+{
+    // MapUI::setParamValue prints one stderr line per write to a missing parameter and
+    // returns, so a per-voice write the voice cannot take is refused here, loud.
+    if (poly->fVoiceTable.empty())
     {
-        if (!poly->fVoiceTable.empty())
-        {
-            auto* v0 = poly->fVoiceTable[0];
-            bool found = v0->getFullpathMap().count(coupling.fPath) > 0 ||
-                         v0->getShortnameMap().count(coupling.fPath) > 0 ||
-                         v0->getLabelMap().count(coupling.fPath) > 0;
-            if (!found)
-            {
-                throw std::runtime_error(
-                    "FaustProcessor::applyVelCouplings: no voice parameter matches '" +
-                    coupling.fPath +
-                    "' (full path, shortname, or label) - the coupling would silently "
-                    "no-op. Fix the parameter name or remove the coupling.");
-            }
-        }
+        return;
     }
-    for (auto* voice : poly->fVoiceTable)
+    auto* v0 = poly->fVoiceTable[0];
+    bool found = v0->getFullpathMap().count(param) > 0 ||
+                 v0->getShortnameMap().count(param) > 0 || v0->getLabelMap().count(param) > 0;
+    if (!found)
     {
-        voice->fVelCouplings = m_velCouplings;
+        throw std::runtime_error(std::string("FaustProcessor::") + caller +
+                                 ": no voice parameter matches '" + param +
+                                 "' (full path, shortname, or label) - " + consequence);
+    }
+}
+
+void FaustProcessor::requireNoteTargets()
+{
+    auto* poly = voicePoly("compile");
+    if (!poly)
+    {
+        return;
+    }
+    if (m_noteExprEnabled)
+    {
+        requireVoiceParam(poly, m_noteExprParam, "compile", kNoteExprNoOp);
+    }
+    if (m_bendEnabled)
+    {
+        requireVoiceParam(poly, m_bendParam, "compile", kNoteBendsNoOp);
     }
 }
 
