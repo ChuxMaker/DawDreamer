@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <mutex>
 
@@ -689,6 +690,24 @@ bool FaustProcessor::compileFromBitcode(const std::string& bitcode)
     return initFromFactory();
 }
 
+// A poly factory's machine code: the process object file, the effect object file when the
+// voice declares an effect, and a one-line marker naming which, so a restore can tell an
+// entry with no effect from one that lost its effect file.
+static const char* kMachineProcess = "_machine_process.o";
+static const char* kMachineEffect = "_machine_effect.o";
+static const char* kMachinePolyMarker = "_machine_poly.txt";
+
+static void writeMachineFile(dsp_factory* factory, const std::string& file,
+                             const std::string& target)
+{
+    std::error_code ec;
+    if (!writeDSPFactoryToMachineFile(static_cast<llvm_dsp_factory*>(factory), file, target) ||
+        !std::filesystem::is_regular_file(file, ec) || std::filesystem::file_size(file, ec) == 0)
+    {
+        throw std::runtime_error("FaustProcessor::writeMachineCode: could not write " + file);
+    }
+}
+
 void FaustProcessor::writeMachineCode(const std::string& path)
 {
     std::lock_guard<std::mutex> lock(faustCompileMutex);
@@ -702,7 +721,21 @@ void FaustProcessor::writeMachineCode(const std::string& path)
             throw std::runtime_error(
                 "FaustProcessor::writeMachineCode: no poly factory - compile first.");
         }
-        writePolyDSPFactoryToMachineFile(m_poly_factory, path, getTarget());
+        const auto target = getTarget();
+        const bool hasEffect = m_poly_factory->fEffectFactory != nullptr;
+        if (hasEffect)
+        {
+            writeMachineFile(m_poly_factory->fEffectFactory, path + kMachineEffect, target);
+        }
+        writeMachineFile(m_poly_factory->fProcessFactory, path + kMachineProcess, target);
+        const std::string marker = path + kMachinePolyMarker;
+        std::ofstream out(marker, std::ios::trunc);
+        out << (hasEffect ? "effect" : "no effect") << "\n";
+        out.close();
+        if (!out)
+        {
+            throw std::runtime_error("FaustProcessor::writeMachineCode: could not write " + marker);
+        }
     }
     else
     {
@@ -736,16 +769,48 @@ bool FaustProcessor::compileFromMachineCode(const std::string& path)
 
     if (m_nvoices > 0)
     {
-        // readPolyDSPFactoryFromMachineFile always constructs an
-        // llvm_dsp_poly_factory (or returns NULL); its declared return type is
-        // the dsp_poly_factory base, hence the static_cast.
-        m_poly_factory = static_cast<llvm_dsp_poly_factory*>(
-            readPolyDSPFactoryFromMachineFile(path, target, error_msg));
-        if (!m_poly_factory)
+        // The marker writeMachineCode wrote says whether the entry holds an effect, so a
+        // missing effect file refuses where readPolyDSPFactoryFromMachineFile would build a
+        // factory without the effect.
+        const std::string marker = path + kMachinePolyMarker;
+        std::ifstream in(marker);
+        std::string line;
+        if (!in || !std::getline(in, line) || (line != "effect" && line != "no effect"))
+        {
+            throw std::runtime_error(
+                "FaustProcessor::compileFromMachineCode (poly): " + marker +
+                " is missing or unreadable, so the entry cannot say whether the voice has an "
+                "effect. Write it again with write_machine_code.");
+        }
+        const bool hasEffect = line == "effect";
+        const std::string effectFile = path + kMachineEffect;
+        std::error_code ec;
+        const bool effectOnDisk = std::filesystem::exists(effectFile, ec);
+        if (hasEffect != effectOnDisk)
+        {
+            throw std::runtime_error(std::string("FaustProcessor::compileFromMachineCode (poly): ") +
+                                     marker + " names " + (hasEffect ? "an effect" : "no effect") +
+                                     " and " + effectFile + (effectOnDisk ? " exists." : " is missing."));
+        }
+        llvm_dsp_factory* process =
+            readDSPFactoryFromMachineFile(path + kMachineProcess, target, error_msg);
+        if (!process)
         {
             throw std::runtime_error(
                 "FaustProcessor::compileFromMachineCode (poly) failed: " + error_msg);
         }
+        llvm_dsp_factory* effect = nullptr;
+        if (hasEffect)
+        {
+            effect = readDSPFactoryFromMachineFile(effectFile, target, error_msg);
+            if (!effect)
+            {
+                deleteDSPFactory(process);
+                throw std::runtime_error(
+                    "FaustProcessor::compileFromMachineCode (poly) effect failed: " + error_msg);
+            }
+        }
+        m_poly_factory = new llvm_dsp_poly_factory(process, effect);
     }
     else
     {

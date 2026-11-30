@@ -206,7 +206,8 @@ class FaustProcessor : public ProcessorBase
     // machine-code-cache.md). Persist the compiled factory as native object code
     // and reload it with NO LLVM codegen - the only cross-process byte-
     // deterministic (and recompile-free) cold path. Poly-aware: the poly factory
-    // writes <path>_machine_process.o / <path>_machine_effect.o.
+    // writes <path>_machine_process.o, <path>_machine_effect.o when the voice has an
+    // effect, and <path>_machine_poly.txt naming which, which the restore checks.
     void writeMachineCode(const std::string& path);
     bool compileFromMachineCode(const std::string& path);
     bool initFromFactory();
@@ -934,16 +935,18 @@ inline void create_bindings_for_faust_processor(nb::module_& m)
         .def("write_machine_code", &FaustProcessor::writeMachineCode, arg("path"),
              nb::call_guard<nb::gil_scoped_release>(),
              "Write the compiled factory to native object code (poly: "
-             "<path>_machine_process.o / <path>_machine_effect.o). Reloading it "
+             "<path>_machine_process.o, <path>_machine_effect.o when the voice has an "
+             "effect, and <path>_machine_poly.txt naming which). Reloading it "
              "skips LLVM codegen entirely, so renders are byte-identical across "
-             "processes.")
+             "processes. Raises when a file cannot be written.")
         .def("compile_from_machine_code", &FaustProcessor::compileFromMachineCode,
              arg("path"),
              nb::call_guard<nb::gil_scoped_release>(),
              "Restore a factory from object code written by write_machine_code "
              "(no recompile, no codegen). Set num_voices BEFORE calling so the "
              "poly/mono path matches the saved factory; the machine target must "
-             "match the writing machine.")
+             "match the writing machine. A poly restore raises when the marker is "
+             "missing or the effect file it names is missing.")
         .def_prop_rw("auto_import", &FaustProcessor::getAutoImport, &FaustProcessor::setAutoImport,
                      "The auto import string. Default is `import(\"stdfaust.lib\");`")
         .def("get_parameters_description", &FaustProcessor::getPluginParametersDescription,
