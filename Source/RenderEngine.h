@@ -413,7 +413,6 @@ class RenderEngine : public AudioPlayHead
                     faust_proc->setGroupVoices(nb::cast<bool>(proc_state["group_voices"]));
                     faust_proc->setDynamicVoices(nb::cast<bool>(proc_state["dynamic_voices"]));
                     faust_proc->setLLVMOpt(nb::cast<int>(proc_state["llvm_opt_level"]));
-                    faust_proc->setReleaseLength(nb::cast<double>(proc_state["release_length"]));
 
                     // Restore soundfiles BEFORE compilation because
                     // setSoundfiles resets m_compileState.

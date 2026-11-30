@@ -111,7 +111,6 @@ def test_render_engine_with_polyphonic_faust():
     faust.num_voices = 8
     faust.group_voices = True
     faust.dynamic_voices = True
-    faust.release_length = 0.3
     faust.compile()
 
     # Build graph and render

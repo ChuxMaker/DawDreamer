@@ -161,7 +161,6 @@ def test_faust_soundfile_piano():
     faust_processor = engine.make_faust_processor("faust")
     faust_processor.num_voices = 16
     faust_processor.group_voices = True
-    faust_processor.release_length = 0.5
 
     dsp_path = abspath(FAUST_DSP / "soundfile_piano.dsp")
 
@@ -210,11 +209,6 @@ def test_faust_soundfile_many_notes(audio_path: str, output_path, num_voices=10)
 
     faust_processor.set_dsp(dsp_path)
     faust_processor.compile()
-
-    # Notice how if the release length is too long then you'll see warnings about voice stealing.
-    # Note that you should actually edit your DSP to use this release length (i.e., use ADSR to modulate
-    # the gain and use this release length)
-    faust_processor.release_length = 0.125
 
     faust_processor.set_parameter("/Sequencer/DSP1/Polyphonic/Voices/MyInstrument/soundChoice", 0)
 

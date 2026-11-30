@@ -230,7 +230,7 @@ Set the number of voices to 1 or higher (default is 0, which disables polyphony)
 Tuning Polyphony
 ~~~~~~~~~~~~~~~~
 
-Three more properties control polyphonic behavior:
+Two more properties control polyphonic behavior:
 
 .. code-block:: python
 
@@ -240,10 +240,6 @@ Three more properties control polyphonic behavior:
    # If enabled (default), voices are dynamically enabled and disabled
    # to save computation.
    faust_processor.dynamic_voices = True
-
-   # Specifying the release length (seconds) accurately helps avoid
-   # warnings about voices being stolen.
-   faust_processor.release_length = 0.5
 
 Example
 ~~~~~~~

@@ -246,10 +246,6 @@ class FaustProcessor : public ProcessorBase
 
     void setSoundfiles(nb::dict);
 
-    double getReleaseLength();
-
-    void setReleaseLength(double sec);
-
     // --- Velocity->gain curve (aifi 2026-07-16) ------------------------------------
     // Faust's poly architecture maps a '/gain'-slider voice's velocity LINEARLY
     // (gain = vel/127, ~18 dB across the MIDI range) while acoustic instruments and
@@ -493,7 +489,6 @@ class FaustProcessor : public ProcessorBase
         state["group_voices"] = m_groupVoices;
         state["dynamic_voices"] = m_dynamicVoices;
         state["llvm_opt_level"] = m_llvmOptLevel;
-        state["release_length"] = m_releaseLengthSec;
         state["vel_power"] = m_velPower;
 
         // Per-note expression (pickle v2)
@@ -611,7 +606,6 @@ class FaustProcessor : public ProcessorBase
         m_groupVoices = nb::cast<bool>(state["group_voices"]);
         m_dynamicVoices = nb::cast<bool>(state["dynamic_voices"]);
         m_llvmOptLevel = nb::cast<int>(state["llvm_opt_level"]);
-        m_releaseLengthSec = nb::cast<double>(state["release_length"]);
         if (state.contains("vel_power"))   // absent in older pickles ⇒ stock linear
             m_velPower = nb::cast<double>(state["vel_power"]);
 
@@ -780,7 +774,6 @@ class FaustProcessor : public ProcessorBase
     int m_numInputChannels = 0;
     int m_numOutputChannels = 0;
 
-    double m_releaseLengthSec = 0.5;
     double m_velPower = 1.0;
     bool m_exposePolyParams = false;
 
@@ -948,10 +941,6 @@ inline void create_bindings_for_faust_processor(nb::module_& m)
                      "of hiding them - MPE-style per-voice introspection and "
                      "control. Default False (the stock layout, byte-identical). "
                      "Takes effect at the next compile, like num_voices.")
-        .def_prop_rw("release_length", &FaustProcessor::getReleaseLength,
-                     &FaustProcessor::setReleaseLength,
-                     "If using polyphony, specifying the release length accurately can "
-                     "help avoid warnings about voices being stolen.")
         .def_prop_rw("vel_power", &FaustProcessor::getVelPower,
                      &FaustProcessor::setVelPower,
                      "MIDI velocity -> gain exponent for polyphonic '/gain' voices: "

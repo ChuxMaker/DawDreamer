@@ -71,7 +71,7 @@ All processor types support pickling:
 - DSP source code string
 - Faust library paths
 - Compiled state (automatically recompiled on restore)
-- Polyphony settings: `num_voices`, `group_voices`, `dynamic_voices`, `release_length`
+- Polyphony settings: `num_voices`, `group_voices`, `dynamic_voices`
 - All parameter values and automation curves
 - MIDI events (both beat-based and second-based)
 

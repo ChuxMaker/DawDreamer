@@ -179,10 +179,9 @@ void FaustProcessor::processBlock(juce::AudioSampleBuffer& buffer, juce::MidiBuf
         // the cause is the one-sample compute. Every Faust note ever rendered through this host had
         // its release amputated at a point determined by its waveform and phase.
         //
-        // `release_length` cannot fix it: setReleaseLength was removed in Faust 2.81.10 and the setter
-        // is commented out in five places here -- it is a dead knob. `dynamic_voices = false` cannot
-        // fix it either: it skips the level check but never returns a voice to the free pool, so the
-        // engine steals voices out of their tails and the render loses determinism.
+        // `dynamic_voices = false` cannot fix it: it skips the level check but never returns a voice
+        // to the free pool, so the engine steals voices out of their tails and the render loses
+        // determinism.
         //
         // Blocks also make this far cheaper: a per-sample compute pays the poly-engine's whole
         // per-call overhead 44,100 times a second.
@@ -913,7 +912,6 @@ bool FaustProcessor::compileSignals(std::vector<SigWrapper>& wrappers)
     {
         // Allocate polyphonic DSP
         m_dsp_poly = new mydsp_poly(m_dsp, m_nvoices, m_dynamicVoices, m_groupVoices);
-        // m_dsp_poly->setReleaseLength(m_releaseLengthSec); // Removed in Faust 2.81.10
         applyVelPower();
         applyVelCouplings();
         theDsp = m_dsp_poly;
@@ -1012,7 +1010,6 @@ bool FaustProcessor::compileSignals(std::vector<SigWrapper>& wrappers,
     {
         // Allocate polyphonic DSP
         m_dsp_poly = new mydsp_poly(m_dsp, m_nvoices, m_dynamicVoices, m_groupVoices);
-        // m_dsp_poly->setReleaseLength(m_releaseLengthSec); // Removed in Faust 2.81.10
         applyVelPower();
         applyVelCouplings();
         theDsp = m_dsp_poly;
@@ -1100,7 +1097,6 @@ bool FaustProcessor::compileBox(BoxWrapper& box)
     {
         // Allocate polyphonic DSP
         m_dsp_poly = new mydsp_poly(m_dsp, m_nvoices, m_dynamicVoices, m_groupVoices);
-        // m_dsp_poly->setReleaseLength(m_releaseLengthSec); // Removed in Faust 2.81.10
         applyVelPower();
         applyVelCouplings();
         theDsp = m_dsp_poly;
@@ -1189,7 +1185,6 @@ bool FaustProcessor::compileBox(BoxWrapper& box, const std::vector<std::string>&
     {
         // Allocate polyphonic DSP
         m_dsp_poly = new mydsp_poly(m_dsp, m_nvoices, m_dynamicVoices, m_groupVoices);
-        // m_dsp_poly->setReleaseLength(m_releaseLengthSec); // Removed in Faust 2.81.10
         applyVelPower();
         applyVelCouplings();
         theDsp = m_dsp_poly;
@@ -1712,20 +1707,6 @@ void FaustProcessor::setSoundfiles(nb::dict d)
             // std::endl;
             //}
         }
-    }
-}
-
-double FaustProcessor::getReleaseLength()
-{
-    return m_releaseLengthSec;
-}
-
-void FaustProcessor::setReleaseLength(double sec)
-{
-    m_releaseLengthSec = sec;
-    if (m_dsp_poly)
-    {
-        // m_dsp_poly->setReleaseLength(m_releaseLengthSec); // Removed in Faust 2.81.10
     }
 }
 

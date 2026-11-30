@@ -128,9 +128,7 @@ def test_faust_sine(midi_path: str, bpm_automation: bool, beats: bool, buffer_si
     faust_processor = engine.make_faust_processor("faust")
     faust_processor.num_voices = 16
     faust_processor.group_voices = True
-    faust_processor.release_length = (
-        0.5  # note that this is the maximum of the "release" hslider below
-    )
+    release_max = 0.5
 
     faust_processor.set_dsp_string(
         f"""
@@ -146,7 +144,7 @@ def test_faust_sine(midi_path: str, bpm_automation: bool, beats: bool, buffer_si
         attack = hslider("attack", .002, 0.001, 10., 0.);
         decay = hslider("decay", .05, 0.001, 10., 0.);
         sustain = hslider("sustain", 1.0, 0.0, 1., 0.);
-        release = hslider("release", .05, 0.001, {faust_processor.release_length}, 0.);
+        release = hslider("release", .05, 0.001, {release_max}, 0.);
 
         envVol = 0.35*gain*en.adsr(attack, decay, sustain, release, gate);
 
