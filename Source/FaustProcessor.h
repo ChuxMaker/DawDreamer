@@ -763,7 +763,7 @@ class FaustProcessor : public ProcessorBase
         kSignalPoly
     };
 
-    CompileState m_compileState;
+    CompileState m_compileState = kNotCompiled;
 
   protected:
     llvm_dsp_factory* m_factory = nullptr;
