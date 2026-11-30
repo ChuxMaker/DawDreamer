@@ -287,8 +287,10 @@ void FaustProcessor::processBlock(juce::AudioSampleBuffer& buffer, juce::MidiBuf
             }
 
             // How many samples may we compute in ONE call? Up to the next thing that must happen on an
-            // exact sample: the next MIDI event (either clock), or the next control-rate boundary.
-            int n = numSamples - i;
+            // exact sample: the next MIDI event (either clock), or the next control-rate boundary,
+            // and never past mydsp_poly's MIX_BUFFER_SIZE frames of mix buffer, whose bound
+            // poly-dsp.h holds in an assert a release build drops.
+            int n = std::min(numSamples - i, MIX_BUFFER_SIZE);
 
             if (myMidiEventsDoRemainSec)
             {
