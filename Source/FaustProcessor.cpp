@@ -1810,6 +1810,10 @@ void FaustProcessor::setVelCoupling(const std::string& param, double lo, double 
     {
         throw std::runtime_error("FaustProcessor::setVelCoupling: curve must be > 0.");
     }
+    // applyVelCouplings validates the whole table before it writes a voice, so a refused
+    // coupling restores the table it found and the processor takes the next coupling.
+    const auto previous = m_velCouplings;
+    bool reconfigured = false;
     for (auto& coupling : m_velCouplings)
     {
         if (coupling.fPath == param)
@@ -1818,12 +1822,23 @@ void FaustProcessor::setVelCoupling(const std::string& param, double lo, double 
             coupling.fLo = lo;
             coupling.fHi = hi;
             coupling.fCurve = curve;
-            applyVelCouplings();
-            return;
+            reconfigured = true;
+            break;
         }
     }
-    m_velCouplings.push_back(dsp_voice::VelCoupling{param, lo, hi, curve});
-    applyVelCouplings();
+    if (!reconfigured)
+    {
+        m_velCouplings.push_back(dsp_voice::VelCoupling{param, lo, hi, curve});
+    }
+    try
+    {
+        applyVelCouplings();
+    }
+    catch (...)
+    {
+        m_velCouplings = previous;
+        throw;
+    }
 }
 
 void FaustProcessor::clearVelCouplings()
