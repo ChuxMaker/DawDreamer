@@ -118,7 +118,7 @@ def test6():
     signals.append(sigDelay(sigAdd(in1, sigReal(0.5)), sigReal(500)))
     signals.append(sigDelay(sigMul(in1, sigReal(1.5)), sigReal(3000)))
 
-    argv = ["-vec", "-lv", "1", "-double"]
+    argv = ["-vec", "-lv", "1"]
 
     f.compile_signals(signals, argv)
     my_render(engine, f)

@@ -615,9 +615,10 @@ class FaustProcessor : public ProcessorBase
         if (state.contains("compile_flags"))
         {
             nb::list compile_flags = nb::cast<nb::list>(state["compile_flags"]);
-            m_compileFlags.clear();
+            std::vector<std::string> flags;
             for (nb::handle flag : compile_flags)
-                m_compileFlags.push_back(nb::cast<std::string>(flag));
+                flags.push_back(nb::cast<std::string>(flag));
+            setCompileFlags(flags);
         }
 
         m_nvoices = nb::cast<int>(state["num_voices"]);
@@ -744,7 +745,14 @@ class FaustProcessor : public ProcessorBase
 
     std::vector<std::string> getFaustAssetsPaths() { return m_faustAssetsPaths; }
 
-    void setCompileFlags(std::vector<std::string> compileFlags) { m_compileFlags = compileFlags; }
+    void setCompileFlags(std::vector<std::string> compileFlags)
+    {
+        refuseDoubleFlag(compileFlags, "compile_flags");
+        m_compileFlags = compileFlags;
+    }
+
+    // Throws, naming `where`, on -double or --double-precision-floats.
+    static void refuseDoubleFlag(const std::vector<std::string>& flags, const char* where);
 
     std::vector<std::string> getCompileFlags() { return m_compileFlags; }
 
@@ -1015,7 +1023,9 @@ inline void create_bindings_for_faust_processor(nb::module_& m)
                      "List of absolute paths to directories containing audio files to be "
                      "used by Faust.")
         .def_prop_rw("compile_flags", &FaustProcessor::getCompileFlags,
-                     &FaustProcessor::setCompileFlags, "List of compilation flags.")
+                     &FaustProcessor::setCompileFlags,
+                     "List of compilation flags. -double raises: FaustProcessor computes "
+                     "every DSP on float buffers.")
         .def_prop_rw("opt_level", &FaustProcessor::getLLVMOpt, &FaustProcessor::setLLVMOpt,
                      "LLVM IR to IR optimization level (from -1 to 4, -1 means 'maximum "
                      "possible value' * since the maximum value may change with new LLVM "

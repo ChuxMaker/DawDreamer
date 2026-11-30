@@ -690,6 +690,23 @@ bool FaustProcessor::compileFromBitcode(const std::string& bitcode)
     return initFromFactory();
 }
 
+void FaustProcessor::refuseDoubleFlag(const std::vector<std::string>& flags, const char* where)
+{
+    // Faust's LLVM backend compiles -double code for double sample buffers, and every compute
+    // here, poly voice and mono DSP alike, hands it float buffers. libfaust refuses -quad and
+    // -fx for LLVM itself.
+    for (const auto& flag : flags)
+    {
+        if (flag == "-double" || flag == "--double-precision-floats")
+        {
+            throw std::runtime_error(
+                std::string("FaustProcessor ") + where + ": '" + flag +
+                "' compiles the DSP for double sample buffers, and FaustProcessor computes every "
+                "DSP on float buffers, so it would render wrong audio. Drop the flag.");
+        }
+    }
+}
+
 // A poly factory's machine code: the process object file, the effect object file when the
 // voice declares an effect, and a one-line marker naming which, so a restore can tell an
 // entry with no effect from one that lost its effect file.
@@ -1027,6 +1044,7 @@ bool FaustProcessor::compileSignals(std::vector<SigWrapper>& wrappers)
 bool FaustProcessor::compileSignals(std::vector<SigWrapper>& wrappers,
                                     const std::vector<std::string>& in_argv)
 {
+    refuseDoubleFlag(in_argv, "compile_signals");
     std::lock_guard<std::mutex> lock(faustCompileMutex);
 
     clear();
@@ -1213,6 +1231,7 @@ bool FaustProcessor::compileBox(BoxWrapper& box)
 
 bool FaustProcessor::compileBox(BoxWrapper& box, const std::vector<std::string>& in_argv)
 {
+    refuseDoubleFlag(in_argv, "compile_box");
     std::lock_guard<std::mutex> lock(faustCompileMutex);
 
     clear();

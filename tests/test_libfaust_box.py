@@ -141,9 +141,24 @@ def test7():
     box = boxDelay(boxWire(), boxInt(7))
 
     # Vector compilation
-    argv = ["-vec", "-lv", "1", "-double"]
+    argv = ["-vec", "-lv", "1"]
 
     f.compile_box(box, argv)
+
+
+@with_lib_context
+def test_double_refused():
+    """FaustProcessor computes on float buffers, so -double raises."""
+
+    engine = daw.RenderEngine(SAMPLE_RATE, BUFFER_SIZE)
+    f = engine.make_faust_processor("my_faust")
+
+    box = boxDelay(boxWire(), boxInt(7))
+
+    with pytest.raises(RuntimeError, match="-double"):
+        f.compile_box(box, ["-vec", "-double"])
+    with pytest.raises(RuntimeError, match="-double"):
+        f.compile_flags = ["-double"]
 
 
 @with_lib_context
